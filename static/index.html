@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Alt UI Shka</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Permanent+Marker&display=swap">
+  <script src="https://unpkg.com/petite-vue@0.4.1/dist/petite-vue.iife.js" defer init></script>
+</head>
+<body>
+  <div class="container" v-scope="App()" @vue:mounted="onMounted">
+    <header>
+      <h1>Alt-UI-Shka</h1>
+      <div class="stats" :class="{ ready: stats.ready, empty: !stats.ready }">
+        <template v-if="stats.ready">
+          Проиндексировано: <strong>{{ stats.indexed }}</strong> фото
+        </template>
+        <template v-else>
+          Не проиндексировано
+        </template>
+      </div>
+    </header>
+
+    <div
+      class="drop-zone"
+      :class="{ 'drag-over': dragging }"
+      @click="$refs.fileInput.click()"
+      @dragover.prevent="dragging = true"
+      @dragleave="dragging = false"
+      @drop.prevent="onDrop"
+    >
+      <div class="drop-icon">📂</div>
+      <div class="drop-text">
+        Drop photos here<br>
+        <span>or click to select</span>
+      </div>
+      <input ref="fileInput" type="file" accept="image/*" multiple hidden @change="onFileChange">
+    </div>
+
+    <div v-if="loading" class="loading">Analyzing...</div>
+    <div v-if="errorMsg" class="error">{{ errorMsg }}</div>
+
+    <div v-if="results.length" class="results">
+      <div
+        v-for="r in results"
+        :key="r.name"
+        class="card"
+        :class="r.error ? 'error-card' : r.score >= 60 ? 'high' : r.score >= 45 ? 'mid' : 'low'"
+        @click="lightbox = r"
+      >
+        <img v-if="r.url" :src="r.url" :alt="r.name">
+        <div class="card-body">
+          <div v-if="r.error" class="label">{{ r.error }}</div>
+          <template v-else>
+            <div class="score">{{ r.score }}%</div>
+            <div class="label">{{ r.label }}</div>
+          </template>
+        </div>
+      </div>
+    </div>
+
+    <div v-if="lightbox" class="lightbox" @click="lightbox = null">
+      <img :src="lightbox.url" :alt="lightbox.name">
+      <div class="lightbox-info">
+        <span class="score">{{ lightbox.score }}%</span>
+        <span class="label">{{ lightbox.label }}</span>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    function App() {
+      return {
+        stats: { ready: false, indexed: 0 },
+        dragging: false,
+        loading: false,
+        errorMsg: '',
+        results: [],
+        lightbox: null,
+
+        async onMounted() {
+          await this.loadStats();
+        },
+
+        async loadStats() {
+          const res = await fetch('/api/stats');
+          this.stats = await res.json();
+        },
+
+        onDrop(e) {
+          this.dragging = false;
+          const files = [...e.dataTransfer.files].filter(f => f.type.startsWith('image/'));
+          if (files.length) this.predict(files);
+        },
+
+        onFileChange(e) {
+          if (e.target.files.length) this.predict([...e.target.files]);
+        },
+
+        async predict(files) {
+          this.errorMsg = '';
+          this.loading = true;
+
+          const form = new FormData();
+          for (const f of files) form.append('files', f);
+
+          try {
+            const res = await fetch('/api/predict', { method: 'POST', body: form });
+            if (!res.ok) {
+              const err = await res.json();
+              this.errorMsg = err.detail;
+              return;
+            }
+            const data = await res.json();
+            const fileMap = Object.fromEntries(files.map(f => [f.name, f]));
+            const mapped = data.results.map(r => ({
+              ...r,
+              url: fileMap[r.name] ? URL.createObjectURL(fileMap[r.name]) : null,
+            }));
+            this.results = [...mapped, ...this.results];
+          } catch {
+            this.errorMsg = 'Connection error';
+          } finally {
+            this.loading = false;
+          }
+        },
+      };
+    }
+  </script>
+</body>
+</html>

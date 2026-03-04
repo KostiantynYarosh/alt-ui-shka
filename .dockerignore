@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+embeddings_cache.json
+embeddings_cache.npz
+photos/
+.git/

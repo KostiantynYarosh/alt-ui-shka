@@ -1,0 +1,8 @@
+fastapi
+uvicorn[standard]
+python-multipart
+git+https://github.com/openai/CLIP.git
+torch
+torchvision
+Pillow
+numpy
